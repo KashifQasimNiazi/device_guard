@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Device Admin capabilities define karo.
+    lockDevice: payment nah hone par phone lock karo.
+    wipeData: extreme case mein data wipe (optional).
+-->
+<device-admin>
+    <uses-policies>
+        <lock-task/>
+        <limit-password/>
+        <watch-login/>
+        <reset-password/>
+        <force-lock/>
+        <wipe-data/>
+    </uses-policies>
+</device-admin>
