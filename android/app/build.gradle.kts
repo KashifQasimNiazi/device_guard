@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = "com.deviceguard.device_guard"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

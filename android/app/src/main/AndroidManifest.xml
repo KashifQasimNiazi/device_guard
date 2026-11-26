@@ -21,6 +21,11 @@
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true">
 
+        <!-- Flutter v2 embedding - ZAROORI HAI -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2"/>
+
         <!--
             MAIN ACTIVITY - LAUNCHER CATEGORY HATAO = App nazar nahi aayega!
             android:exported="true" rakho taake secret code se khul sake
