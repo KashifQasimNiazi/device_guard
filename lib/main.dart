@@ -97,13 +97,33 @@ class _SetupScreenState extends State<SetupScreen> {
     // Permissions maango
     await BackgroundService.requestPermissions();
     // Factory reset & uninstall block karo (agar Device Owner active ho)
-    await DevicePolicyService.enableFactoryResetProtection();
+    final protectionEnabled =
+        await DevicePolicyService.enableFactoryResetProtection();
     // Launcher se hide karo
     await HideService.hideFromLauncher();
     // Background service start karo
     await BackgroundService.start();
-    // App band karo
-    await Future.delayed(const Duration(seconds: 1));
+
+    if (!mounted) return;
+    // Dukandar ko confirmation dialog dikhao ke app active ho gayi hai
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('DeviceGuard Active'),
+        content: Text(
+          'Service chal rahi hai aur app launcher se hide ho gayi hai.\n\n'
+          'Factory Reset Protection: ${protectionEnabled ? "Active" : "Not Set (ADB/QR zaroori hai)"}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+
     HideService.moveToBackground();
   }
 
