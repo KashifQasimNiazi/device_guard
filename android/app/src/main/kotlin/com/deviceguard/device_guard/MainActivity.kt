@@ -3,6 +3,7 @@ package com.deviceguard.device_guard
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.UserManager
 import io.flutter.embedding.android.FlutterActivity
@@ -45,10 +46,8 @@ class MainActivity : FlutterActivity() {
                     }
                     "enableProtection" -> {
                         if (dpm.isDeviceOwnerApp(packageName)) {
-                            // Factory reset aur Safe Mode block karo
                             dpm.addUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
                             dpm.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
-                            // App uninstall block karo
                             dpm.setUninstallBlocked(admin, packageName, true)
                             result.success(true)
                         } else {
@@ -57,10 +56,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "disableProtection" -> {
                         if (dpm.isDeviceOwnerApp(packageName)) {
-                            // Jab sari installments pay ho jayein tab restrictions hatao
                             dpm.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
                             dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
+                            dpm.clearUserRestriction(admin, UserManager.DISALLOW_OUTGOING_CALLS)
+                            dpm.clearUserRestriction(admin, UserManager.DISALLOW_SMS)
                             dpm.setUninstallBlocked(admin, packageName, false)
+                            try {
+                                stopLockTask()
+                            } catch (_: Exception) {}
                             result.success(true)
                         } else {
                             result.success(false)
@@ -74,14 +77,44 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "enableLockMode" -> {
+                        // Installment overdue: calls/SMS block + Kiosk Lock Task Mode
+                        if (dpm.isDeviceOwnerApp(packageName)) {
+                            dpm.addUserRestriction(admin, UserManager.DISALLOW_OUTGOING_CALLS)
+                            dpm.addUserRestriction(admin, UserManager.DISALLOW_SMS)
+                            dpm.setLockTaskPackages(admin, arrayOf(packageName))
+                            try {
+                                startLockTask()
+                            } catch (_: Exception) {}
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    }
+                    "disableLockMode" -> {
+                        if (dpm.isDeviceOwnerApp(packageName)) {
+                            dpm.clearUserRestriction(admin, UserManager.DISALLOW_OUTGOING_CALLS)
+                            dpm.clearUserRestriction(admin, UserManager.DISALLOW_SMS)
+                            try {
+                                stopLockTask()
+                            } catch (_: Exception) {}
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    }
+                    "bringToFront" -> {
+                        val intent = Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        }
+                        startActivity(intent)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
     }
 
-    /**
-     * App ko launcher (app drawer) se HIDE karne ka main tarika.
-     */
     private fun hideFromLauncher() {
         val pm = packageManager
         pm.setComponentEnabledSetting(

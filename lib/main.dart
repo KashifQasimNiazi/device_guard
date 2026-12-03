@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'screens/lock_screen.dart';
 import 'services/background_service.dart';
 import 'services/device_policy_service.dart';
 import 'services/hide_service.dart';
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,16 +16,46 @@ void main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final isFirstRun = prefs.getBool('first_run') ?? true;
+  final status = prefs.getString('status') ?? 'active';
+
+  // Background service ke lock/unlock events suno
+  final service = FlutterBackgroundService();
+  service.on('lock_device').listen((_) async {
+    await DevicePolicyService.bringToFront();
+    await DevicePolicyService.enableLockMode();
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LockScreen()),
+      (_) => false,
+    );
+  });
+
+  service.on('unlock_device').listen((_) async {
+    await DevicePolicyService.disableLockMode();
+    await HideService.moveToBackground();
+  });
 
   if (isFirstRun) {
     await prefs.setBool('first_run', false);
-    // Pehli baar: device admin permission maango
     runApp(const SetupApp());
-  } else {
-    // Normal run: sirf background service, koi UI nahi
+  } else if (status == 'locked') {
     BackgroundService.start();
-    // App minimize ho jaye
+    runApp(const LockedApp());
+  } else {
+    BackgroundService.start();
     runApp(const BlankApp());
+  }
+}
+
+class LockedApp extends StatelessWidget {
+  const LockedApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      navigatorKey: navigatorKey,
+      debugShowCheckedModeBanner: false,
+      home: const LockScreen(),
+    );
   }
 }
 
@@ -32,6 +66,7 @@ class BlankApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       home: const BlankScreen(),
     );
@@ -49,7 +84,6 @@ class _BlankScreenState extends State<BlankScreen> {
   @override
   void initState() {
     super.initState();
-    // 300ms baad app automatically background mein chali jaye
     Future.delayed(const Duration(milliseconds: 300), () {
       HideService.moveToBackground();
     });
@@ -71,6 +105,7 @@ class SetupApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'System Service',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
@@ -105,7 +140,6 @@ class _SetupScreenState extends State<SetupScreen> {
     await BackgroundService.start();
 
     if (!mounted) return;
-    // Dukandar ko confirmation dialog dikhao ke app active ho gayi hai
     await showDialog<void>(
       context: context,
       barrierDismissible: false,

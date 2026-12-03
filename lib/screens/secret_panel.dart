@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/device_policy_service.dart';
+import 'lock_screen.dart';
 
-/// Secret admin panel - sirf secret code se khulta hai
-/// User ko nazar nahi aata
+/// Secret admin panel - password protected!
+/// Default password: 123456 (andar se change ho sakta hai)
 class SecretPanel extends StatefulWidget {
   const SecretPanel({super.key});
 
@@ -13,14 +14,67 @@ class SecretPanel extends StatefulWidget {
 
 class _SecretPanelState extends State<SecretPanel> {
   String _deviceId = '';
-  String _status = 'active'; // active / locked
+  String _status = 'active';
   String _daysRemaining = '30';
+  String _backendUrl = '';
   bool _isDeviceOwner = false;
+  bool _authenticated = false;
 
   @override
   void initState() {
     super.initState();
-    _loadInfo();
+    _askPassword();
+  }
+
+  Future<void> _askPassword() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedPin = prefs.getString('admin_password') ?? '123456';
+    final controller = TextEditingController();
+
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Admin Password Required'),
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              hintText: 'Password enter karein (default: 123456)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (controller.text.trim() == savedPin) {
+                  Navigator.of(ctx).pop(true);
+                } else {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Ghalat password!')),
+                  );
+                }
+              },
+              child: const Text('Open'),
+            ),
+          ],
+        ),
+      );
+
+      if (ok == true) {
+        setState(() => _authenticated = true);
+        _loadInfo();
+      } else if (mounted) {
+        Navigator.of(context).pop();
+      }
+    });
   }
 
   Future<void> _loadInfo() async {
@@ -30,12 +84,17 @@ class _SecretPanelState extends State<SecretPanel> {
       _deviceId = prefs.getString('device_id') ?? 'N/A';
       _status = prefs.getString('status') ?? 'active';
       _daysRemaining = prefs.getString('days_remaining') ?? '30';
+      _backendUrl = prefs.getString('backend_url') ?? 'Not Set';
       _isDeviceOwner = isOwner;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_authenticated) {
+      return const Scaffold(backgroundColor: Colors.black);
+    }
+
     return Scaffold(
       backgroundColor: Colors.grey[900],
       appBar: AppBar(
@@ -46,7 +105,7 @@ class _SecretPanelState extends State<SecretPanel> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,13 +114,13 @@ class _SecretPanelState extends State<SecretPanel> {
             _infoCard('Status', _status.toUpperCase(),
                 color: _status == 'active' ? Colors.green : Colors.red),
             _infoCard('Days Remaining', _daysRemaining),
+            _infoCard('Backend URL', _backendUrl),
             _infoCard(
-              'Factory Reset Protection (Device Owner)',
+              'Device Owner (Reset & Uninstall Block)',
               _isDeviceOwner ? 'ACTIVE' : 'NOT SET (ADB/QR required)',
               color: _isDeviceOwner ? Colors.green : Colors.orange,
             ),
             const SizedBox(height: 16),
-            // Lock / Unlock buttons (backend se connect hoga)
             Row(
               children: [
                 Expanded(
@@ -111,7 +170,29 @@ class _SecretPanelState extends State<SecretPanel> {
                         padding: const EdgeInsets.all(14)),
                     onPressed: () => _toggleResetProtection(false),
                     icon: const Icon(Icons.remove_moderator, color: Colors.white),
-                    label: const Text('Allow Reset',
+                    label: const Text('Allow Uninstall',
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _changePasswordDialog,
+                    icon: const Icon(Icons.password, color: Colors.white),
+                    label: const Text('Change Password',
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _setBackendUrlDialog,
+                    icon: const Icon(Icons.link, color: Colors.white),
+                    label: const Text('Set Backend URL',
                         style: TextStyle(color: Colors.white)),
                   ),
                 ),
@@ -141,11 +222,16 @@ class _SecretPanelState extends State<SecretPanel> {
   Future<void> _setStatus(String status) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('status', status);
-    if (status == 'locked') {
-      await DevicePolicyService.lockDevice();
-    }
     setState(() => _status = status);
-    // TODO: Backend ko bhi update karo
+    if (status == 'locked') {
+      await DevicePolicyService.enableLockMode();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const LockScreen()),
+      );
+    } else {
+      await DevicePolicyService.disableLockMode();
+    }
   }
 
   Future<void> _toggleResetProtection(bool enable) async {
@@ -156,9 +242,74 @@ class _SecretPanelState extends State<SecretPanel> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(ok
-            ? (enable ? 'Factory Reset & Uninstall Blocked' : 'Restrictions Removed')
+            ? (enable
+                ? 'Factory Reset & Uninstall Blocked'
+                : 'Restrictions Removed (Ab uninstall ho sakti hai)')
             : 'Device Owner active nahi hai (ADB/QR setup zaroori hai)'),
       ),
     );
+  }
+
+  Future<void> _changePasswordDialog() async {
+    final controller = TextEditingController();
+    final newPin = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Naya Admin Password'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(hintText: 'Naya password likhein'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (newPin != null && newPin.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('admin_password', newPin);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password update ho gaya!')),
+      );
+    }
+  }
+
+  Future<void> _setBackendUrlDialog() async {
+    final controller = TextEditingController(
+      text: _backendUrl == 'Not Set' ? '' : _backendUrl,
+    );
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Backend Base URL'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'https://api.example.com'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (url != null && url.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('backend_url', url);
+      setState(() => _backendUrl = url);
+    }
   }
 }
