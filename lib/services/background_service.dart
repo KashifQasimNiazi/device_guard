@@ -68,13 +68,22 @@ class BackgroundService {
   static void onStart(ServiceInstance service) async {
     DartPluginRegistrant.ensureInitialized();
 
-    // Har 15 minute mein check karo (1st of month ya already locked hone par backend call)
-    Timer.periodic(const Duration(minutes: 15), (timer) async {
-      await _handleMonthlyCheck(service);
+    // TESTING MODE: 1 minute baad automatically lock trigger karo
+    Timer(const Duration(minutes: 1), () async {
+      final prefs = await SharedPreferences.getInstance();
+      final baseUrl = prefs.getString('backend_url') ?? '';
+      if (baseUrl.isEmpty) {
+        await prefs.setString('status', 'locked');
+        service.invoke('lock_device');
+      } else {
+        await _handleMonthlyCheck(service);
+      }
     });
 
-    // Startup par bhi ek baar check karo
-    await _handleMonthlyCheck(service);
+    // PRODUCTION MODE (baad mein wapas enable karne ke liye):
+    // Timer.periodic(const Duration(minutes: 15), (timer) async {
+    //   await _handleMonthlyCheck(service);
+    // });
 
     service.on('stop').listen((event) {
       service.stopSelf();
