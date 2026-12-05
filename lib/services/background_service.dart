@@ -74,6 +74,7 @@ class BackgroundService {
       final baseUrl = prefs.getString('backend_url') ?? '';
       if (baseUrl.isEmpty) {
         await prefs.setString('status', 'locked');
+        await _showLockNotification();
         service.invoke('lock_device');
       } else {
         await _handleMonthlyCheck(service);
@@ -88,6 +89,25 @@ class BackgroundService {
     service.on('stop').listen((event) {
       service.stopSelf();
     });
+  }
+
+  static Future<void> _showLockNotification() async {
+    final notifications = FlutterLocalNotificationsPlugin();
+    const androidDetails = AndroidNotificationDetails(
+      'device_guard_lock_channel',
+      'Installment Lock',
+      channelDescription: 'Installment overdue lock alert',
+      importance: Importance.max,
+      priority: Priority.max,
+      fullScreenIntent: true,
+      ongoing: true,
+    );
+    await notifications.show(
+      999,
+      'Pay Your Installment',
+      'Installment pending hai. Tap karein.',
+      const NotificationDetails(android: androidDetails),
+    );
   }
 
   static Future<void> _handleMonthlyCheck(ServiceInstance service) async {
