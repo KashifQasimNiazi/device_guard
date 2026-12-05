@@ -93,22 +93,26 @@ class BackgroundService {
   }
 
   static Future<void> _showLockNotification() async {
-    final notifications = FlutterLocalNotificationsPlugin();
-    const androidDetails = AndroidNotificationDetails(
-      'device_guard_lock_channel',
-      'Installment Lock',
-      channelDescription: 'Installment overdue lock alert',
-      importance: Importance.max,
-      priority: Priority.max,
-      fullScreenIntent: true,
-      ongoing: true,
-    );
-    await notifications.show(
-      999,
-      'Pay Your Installment',
-      'Installment pending hai. Tap karein.',
-      const NotificationDetails(android: androidDetails),
-    );
+    try {
+      final notifications = FlutterLocalNotificationsPlugin();
+      const androidDetails = AndroidNotificationDetails(
+        'device_guard_lock_channel',
+        'Installment Lock',
+        channelDescription: 'Installment overdue lock alert',
+        importance: Importance.max,
+        priority: Priority.max,
+        fullScreenIntent: true,
+        ongoing: true,
+      );
+      await notifications.show(
+        999,
+        'Pay Your Installment',
+        'Installment pending hai. Tap karein.',
+        const NotificationDetails(android: androidDetails),
+      );
+    } catch (_) {
+      // LauncherAlias disable hone par getLaunchIntentForPackage null hota hai
+    }
   }
 
   static Future<void> _handleMonthlyCheck(ServiceInstance service) async {
