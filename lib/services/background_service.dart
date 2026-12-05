@@ -37,7 +37,7 @@ class BackgroundService {
       androidConfiguration: AndroidConfiguration(
         onStart: onStart,
         autoStart: true,
-        isForegroundMode: true,
+        isForegroundMode: false,
         notificationChannelId: 'device_guard_channel',
         initialNotificationTitle: 'System Service',
         initialNotificationContent: 'Running...',
