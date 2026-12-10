@@ -145,9 +145,9 @@ class BackgroundService {
     final baseUrl = prefs.getString('backend_url') ?? AppConfig.backendUrl;
     final deviceId = prefs.getString('device_id') ?? 'unknown';
 
-    // Agar backend URL abhi set nahi hua to local status use karo
+    // Agar backend URL abhi set nahi hua to lock barqarar rakho
     if (baseUrl.isEmpty) {
-      return (prefs.getString('status') ?? 'active') == 'locked';
+      return true;
     }
 
     try {
