@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -44,25 +45,45 @@ class FirebaseService {
             AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(channel);
 
-    // FCM Token save karo
+    // FCM Token & Device ID automatically Firestore mein save karo
     final token = await messaging.getToken();
     // ignore: avoid_print
     print('[DeviceGuard] FCM Token: $token');
     if (token != null) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('fcm_token', token);
-      final deviceId = prefs.getString('device_id') ?? '';
-      if (deviceId.isNotEmpty) {
-        await FirebaseFirestore.instance
-            .collection('devices')
-            .doc(deviceId)
-            .set({'fcm_token': token}, SetOptions(merge: true));
-      }
+      await _saveTokenToFirestore(token);
     }
+
+    // Token refresh hone par bhi Firestore update karo
+    messaging.onTokenRefresh.listen(_saveTokenToFirestore);
 
     // Background & Foreground listeners
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     FirebaseMessaging.onMessage.listen(handleRemoteMessage);
+  }
+
+  static Future<void> _saveTokenToFirestore(String token) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('fcm_token', token);
+
+      String deviceId = prefs.getString('device_id') ?? '';
+      String deviceModel = 'Android';
+      if (deviceId.isEmpty) {
+        final info = await DeviceInfoPlugin().androidInfo;
+        deviceModel = '${info.brand} ${info.model}';
+        deviceId = '${info.brand}_${info.model}_${info.id}'
+            .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+        await prefs.setString('device_id', deviceId);
+      }
+
+      await FirebaseFirestore.instance.collection('devices').doc(deviceId).set({
+        'device_id': deviceId,
+        'model': deviceModel,
+        'fcm_token': token,
+        'status': prefs.getString('status') ?? 'active',
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   static Future<void> handleRemoteMessage(RemoteMessage message) async {
