@@ -32,8 +32,22 @@ class FirebaseService {
       sound: true,
     );
 
+    // Android 8+ ke liye notification channel create karo
+    const channel = AndroidNotificationChannel(
+      'device_guard_fcm_channel',
+      'Installment Alerts',
+      description: 'Firebase installment notifications',
+      importance: Importance.high,
+    );
+    await _notifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(channel);
+
     // FCM Token save karo
     final token = await messaging.getToken();
+    // ignore: avoid_print
+    print('[DeviceGuard] FCM Token: $token');
     if (token != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('fcm_token', token);
