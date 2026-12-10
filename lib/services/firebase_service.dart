@@ -2,9 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../main.dart';
+import '../screens/lock_screen.dart';
 import 'device_policy_service.dart';
+import 'hide_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -87,16 +91,21 @@ class FirebaseService {
   }
 
   static Future<void> handleRemoteMessage(RemoteMessage message) async {
-    final action = message.data['action']?.toString();
+    final action = message.data['action']?.toString().toLowerCase();
     final prefs = await SharedPreferences.getInstance();
 
     if (action == 'lock') {
       await prefs.setString('status', 'locked');
       await DevicePolicyService.enableLockMode();
       await DevicePolicyService.bringToFront();
+      navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LockScreen()),
+        (_) => false,
+      );
     } else if (action == 'unlock') {
       await prefs.setString('status', 'active');
       await DevicePolicyService.disableLockMode();
+      await HideService.moveToBackground();
     }
 
     // Notification show karo
