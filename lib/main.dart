@@ -4,12 +4,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/lock_screen.dart';
 import 'services/background_service.dart';
 import 'services/device_policy_service.dart';
+import 'services/firebase_service.dart';
 import 'services/hide_service.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Firebase & Push Notifications initialize karo
+  await FirebaseService.initialize();
 
   // Background service start karo silently
   await BackgroundService.initialize();

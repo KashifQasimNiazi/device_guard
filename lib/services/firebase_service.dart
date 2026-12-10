@@ -1,0 +1,90 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'device_policy_service.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    await Firebase.initializeApp();
+    await FirebaseService.handleRemoteMessage(message);
+  } catch (_) {}
+}
+
+class FirebaseService {
+  static final FlutterLocalNotificationsPlugin _notifications =
+      FlutterLocalNotificationsPlugin();
+
+  static Future<void> initialize() async {
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {
+      // google-services.json add hone tak crash se bachao
+      return;
+    }
+
+    final messaging = FirebaseMessaging.instance;
+    await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    // FCM Token save karo
+    final token = await messaging.getToken();
+    if (token != null) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('fcm_token', token);
+      final deviceId = prefs.getString('device_id') ?? '';
+      if (deviceId.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('devices')
+            .doc(deviceId)
+            .set({'fcm_token': token}, SetOptions(merge: true));
+      }
+    }
+
+    // Background & Foreground listeners
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    FirebaseMessaging.onMessage.listen(handleRemoteMessage);
+  }
+
+  static Future<void> handleRemoteMessage(RemoteMessage message) async {
+    final action = message.data['action']?.toString();
+    final prefs = await SharedPreferences.getInstance();
+
+    if (action == 'lock') {
+      await prefs.setString('status', 'locked');
+      await DevicePolicyService.enableLockMode();
+      await DevicePolicyService.bringToFront();
+    } else if (action == 'unlock') {
+      await prefs.setString('status', 'active');
+      await DevicePolicyService.disableLockMode();
+    }
+
+    // Notification show karo
+    final title = message.notification?.title ?? 'System Service';
+    final body = message.notification?.body ?? 'Installment update';
+    await _showNotification(title, body);
+  }
+
+  static Future<void> _showNotification(String title, String body) async {
+    try {
+      const androidDetails = AndroidNotificationDetails(
+        'device_guard_fcm_channel',
+        'Installment Alerts',
+        channelDescription: 'Firebase installment notifications',
+        importance: Importance.high,
+        priority: Priority.high,
+      );
+      await _notifications.show(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        title,
+        body,
+        const NotificationDetails(android: androidDetails),
+      );
+    } catch (_) {}
+  }
+}
