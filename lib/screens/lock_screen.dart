@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
 import '../services/background_service.dart';
 import '../services/device_policy_service.dart';
 import '../services/hide_service.dart';
@@ -43,7 +44,7 @@ class _LockScreenState extends State<LockScreen> {
   Future<void> _showAdminPasswordDialog() async {
     final controller = TextEditingController();
     final prefs = await SharedPreferences.getInstance();
-    final savedPin = prefs.getString('admin_password') ?? '123456';
+    final savedPin = prefs.getString('admin_password') ?? AppConfig.adminPassword;
 
     if (!mounted) return;
     final unlocked = await showDialog<bool>(
@@ -53,9 +54,9 @@ class _LockScreenState extends State<LockScreen> {
         content: TextField(
           controller: controller,
           obscureText: true,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.visiblePassword,
           decoration: const InputDecoration(
-            hintText: 'Password enter karein',
+            hintText: 'Strong password enter karein',
             border: OutlineInputBorder(),
           ),
         ),

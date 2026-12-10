@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
 
 @pragma('vm:entry-point')
 class BackgroundService {
@@ -72,7 +73,7 @@ class BackgroundService {
     // TESTING MODE: 1 minute baad automatically lock trigger karo
     Timer(const Duration(minutes: 1), () async {
       final prefs = await SharedPreferences.getInstance();
-      final baseUrl = prefs.getString('backend_url') ?? '';
+      final baseUrl = prefs.getString('backend_url') ?? AppConfig.backendUrl;
       if (baseUrl.isEmpty) {
         await prefs.setString('status', 'locked');
         await _showLockNotification();
@@ -122,11 +123,11 @@ class BackgroundService {
     final monthKey = '${now.year}-${now.month}';
     final lastCheckedMonth = prefs.getString('last_checked_month') ?? '';
 
-    // Har mahine ki 1 tareekh ko check karo (ya agar already locked hai to re-verify karo)
-    final isFirstOfMonth = now.day == 1 && lastCheckedMonth != monthKey;
-    if (isFirstOfMonth || currentStatus == 'locked') {
+    // Har mahine ki env CHECK_DAY tareekh ko check karo (ya agar already locked hai to re-verify karo)
+    final isCheckDay = now.day == AppConfig.checkDay && lastCheckedMonth != monthKey;
+    if (isCheckDay || currentStatus == 'locked') {
       final shouldLock = await checkPaymentWithBackend();
-      if (now.day == 1) {
+      if (now.day == AppConfig.checkDay) {
         await prefs.setString('last_checked_month', monthKey);
       }
       if (shouldLock) {
@@ -141,7 +142,7 @@ class BackgroundService {
   /// Returns `true` agar device lock rehna chahiye.
   static Future<bool> checkPaymentWithBackend() async {
     final prefs = await SharedPreferences.getInstance();
-    final baseUrl = prefs.getString('backend_url') ?? '';
+    final baseUrl = prefs.getString('backend_url') ?? AppConfig.backendUrl;
     final deviceId = prefs.getString('device_id') ?? 'unknown';
 
     // Agar backend URL abhi set nahi hua to local status use karo

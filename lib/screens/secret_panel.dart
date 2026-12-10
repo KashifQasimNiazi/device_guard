@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
 import '../services/device_policy_service.dart';
 import 'lock_screen.dart';
 
@@ -28,7 +29,7 @@ class _SecretPanelState extends State<SecretPanel> {
 
   Future<void> _askPassword() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedPin = prefs.getString('admin_password') ?? '123456';
+    final savedPin = prefs.getString('admin_password') ?? AppConfig.adminPassword;
     final controller = TextEditingController();
 
     if (!mounted) return;
@@ -41,9 +42,9 @@ class _SecretPanelState extends State<SecretPanel> {
           content: TextField(
             controller: controller,
             obscureText: true,
-            keyboardType: TextInputType.number,
+            keyboardType: TextInputType.visiblePassword,
             decoration: const InputDecoration(
-              hintText: 'Password enter karein (default: 123456)',
+              hintText: 'Strong password enter karein',
               border: OutlineInputBorder(),
             ),
           ),
@@ -255,19 +256,34 @@ class _SecretPanelState extends State<SecretPanel> {
     final newPin = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Naya Admin Password'),
+        title: const Text('Naya Strong Password'),
         content: TextField(
           controller: controller,
           obscureText: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: 'Naya password likhein'),
+          keyboardType: TextInputType.visiblePassword,
+          decoration: const InputDecoration(
+            hintText: 'Min 8 chars (A-Z, a-z, 0-9, !@#)',
+          ),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            onPressed: () {
+              final val = controller.text.trim();
+              if (!AppConfig.isStrongPassword(val)) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Password weak hai! Kam az kam 8 chars, capital, small, number aur symbol zaroori hai.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              Navigator.of(ctx).pop(val);
+            },
             child: const Text('Save'),
           ),
         ],
