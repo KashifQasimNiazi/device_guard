@@ -60,6 +60,15 @@ class FirebaseService {
     // Token refresh hone par bhi Firestore update karo
     messaging.onTokenRefresh.listen(_saveTokenToFirestore);
 
+    // Real-time Firestore listener: status change hote hi auto lock/unlock
+    final prefs = await SharedPreferences.getInstance();
+    final deviceId = prefs.getString('device_id') ?? '';
+    if (deviceId.isNotEmpty) {
+      await messaging.subscribeToTopic(deviceId);
+      await messaging.subscribeToTopic('all_devices');
+      _listenToDeviceStatus(deviceId);
+    }
+
     // Background & Foreground listeners
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     FirebaseMessaging.onMessage.listen(handleRemoteMessage);
@@ -88,6 +97,35 @@ class FirebaseService {
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (_) {}
+  }
+
+  /// Firestore mein device ka `status` real-time suno:
+  /// Admin/Backend jab bhi `locked` ya `active` kare, phone khud lock/unlock ho
+  static void _listenToDeviceStatus(String deviceId) {
+    FirebaseFirestore.instance
+        .collection('devices')
+        .doc(deviceId)
+        .snapshots()
+        .listen((doc) async {
+      if (!doc.exists) return;
+      final status = (doc.data()?['status'] ?? 'active').toString().toLowerCase();
+      final prefs = await SharedPreferences.getInstance();
+      final current = prefs.getString('status') ?? 'active';
+      if (status == current) return;
+
+      await prefs.setString('status', status);
+      if (status == 'locked') {
+        await DevicePolicyService.enableLockMode();
+        await DevicePolicyService.bringToFront();
+        navigatorKey.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LockScreen()),
+          (_) => false,
+        );
+      } else if (status == 'active') {
+        await DevicePolicyService.disableLockMode();
+        await HideService.moveToBackground();
+      }
+    });
   }
 
   static Future<void> handleRemoteMessage(RemoteMessage message) async {
