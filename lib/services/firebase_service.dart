@@ -115,8 +115,12 @@ class FirebaseService {
 
       await prefs.setString('status', status);
       if (status == 'locked') {
-        await DevicePolicyService.enableLockMode();
+        await _showNotification(
+          'Pay Your Installment',
+          'Aapki installment pending hai. Phone lock ho gaya hai.',
+        );
         await DevicePolicyService.bringToFront();
+        await DevicePolicyService.enableLockMode();
         navigatorKey.currentState?.pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LockScreen()),
           (_) => false,

@@ -56,6 +56,7 @@ class BackgroundService {
     await [
       Permission.notification,
       Permission.ignoreBatteryOptimizations,
+      Permission.systemAlertWindow,
     ].request();
   }
 

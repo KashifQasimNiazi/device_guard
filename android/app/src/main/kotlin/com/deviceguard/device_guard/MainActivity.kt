@@ -88,7 +88,19 @@ class MainActivity : FlutterActivity() {
                             } catch (_: Exception) {}
                             result.success(true)
                         } else {
-                            result.success(false)
+                            // Direct APK install (bina ADB): screen front par lao
+                            val intent = Intent(this, MainActivity::class.java).apply {
+                                addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                )
+                            }
+                            startActivity(intent)
+                            if (dpm.isAdminActive(admin)) {
+                                dpm.lockNow()
+                            }
+                            result.success(true)
                         }
                     }
                     "disableLockMode" -> {
